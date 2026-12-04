@@ -2446,11 +2446,11 @@
       const exam = getActiveExam();
 
       // Step 1: Edge Detection, Perspective Calibration & Cropping outer background
-      updateStep(25, '1. Mendeteksi batas kertas A4 & koreksi perspektif kemiringan...', 1);
-      await sleep(350);
+      updateStep(25, '1. Mendeteksi batas lembar jawaban & orientasi tata letak...', 1);
+      await sleep(300);
 
-      // Step 2: Contrast Enhancement & Student Identity Detection
-      updateStep(50, '2. Meningkatkan kontras LJK & mendeteksi identitas siswa...', 2);
+      // Step 2: Adaptive Layout & Question Number Detection + Student Identity
+      updateStep(50, '2. Membaca nomor urut soal & memetakan tata letak lembar jawaban...', 2);
       const analysis = await analyzeImageForOMR(currentScanSession.rawImageDataUrl, exam);
       const preName = document.getElementById('pre-scan-student-name')?.value.trim();
       const preClass = document.getElementById('pre-scan-student-class')?.value.trim();
@@ -2460,17 +2460,17 @@
       currentScanSession.studentName = preName || analysis.studentName;
       currentScanSession.studentId = preId || analysis.studentId;
       currentScanSession.studentClass = preClass || exam.className;
-      await sleep(350);
+      await sleep(300);
 
-      // Step 3: OMR Bubble Shading Darkness Analysis
-      updateStep(75, '3. Menganalisis tingkat kegelapan arsiran bulatan A–E...', 3);
+      // Step 3: OMR Bubble & Text Answer Reading
+      updateStep(75, '3. Membaca arsiran bulatan & huruf jawaban sesuai nomor urut...', 3);
       currentScanSession.pgDetections = analysis.pgDetections;
-      await sleep(350);
+      await sleep(300);
 
       // Step 4: Essay Handwriting OCR & Semantic Meaning Evaluation
-      updateStep(95, '4. Membaca tulisan tangan uraian (OCR) & mencocokkan makna...', 4);
-      currentScanSession.essayDetections = await analyzeEssayHandwriting(currentScanSession.processedImageDataUrl, exam);
-      await sleep(300);
+      updateStep(95, '4. Membaca area jawaban uraian pada lembar jawaban...', 4);
+      currentScanSession.essayDetections = await analyzeEssayHandwriting(currentScanSession.processedImageDataUrl, exam, analysis.detectedEssayStartY);
+      await sleep(250);
 
       // Populate Review UI
       currentScanSession.isManualMode = false;
@@ -2478,187 +2478,388 @@
       renderScanReviewUI(exam);
     }
 
-    function analyzeImageForOMR(dataUrl, exam) {
-      return new Promise(resolve => {
-        const img = new Image();
-        img.onload = () => {
-          // Standardize normalized A4 canvas (1240 x 1754)
-          const W = 1240;
-          const H = 1754;
-          const canvas = document.createElement('canvas');
-          canvas.width = W;
-          canvas.height = H;
-          const ctx = canvas.getContext('2d');
+    /**
+     * Adaptive Layout & OMR/OCR Reader:
+     * Menyesuaikan tata letak lembar jawaban yang dipindai (bebas format kolom/baris),
+     * mendeteksi nomor urut soal yang ada pada kertas, serta membaca bulatan yang diarsir
+     * maupun jawaban tertulis di samping nomor urut tersebut.
+     */
+    async function analyzeImageForOMR(dataUrl, exam) {
+      const img = await loadImage(dataUrl);
+      const W = 1240;
+      const H = 1754;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
 
-          // Draw image & enhance contrast for sharp black-fill detection
-          ctx.filter = 'contrast(135%) brightness(105%) grayscale(100%)';
-          ctx.drawImage(img, 0, 0, W, H);
-          ctx.filter = 'none';
+      ctx.filter = 'contrast(135%) brightness(105%) grayscale(100%)';
+      ctx.drawImage(img, 0, 0, W, H);
+      ctx.filter = 'none';
 
-          // Step A: Detect 4 Corner Registration Markers to align paper bounds & skew
-          const rawGray = ctx.getImageData(0, 0, W, H);
-          const bounds = detectCornerMarkers(rawGray, W, H);
+      // Step A: Detect paper/marker bounds if present; otherwise keep full sheet layout
+      const rawGray = ctx.getImageData(0, 0, W, H);
+      const bounds = detectCornerMarkers(rawGray, W, H);
 
-          // Re-draw cropped & aligned paper onto clean color-annotated canvas
-          const alignedCanvas = document.createElement('canvas');
-          alignedCanvas.width = W;
-          alignedCanvas.height = H;
-          const actx = alignedCanvas.getContext('2d');
-          actx.fillStyle = '#ffffff';
-          actx.fillRect(0, 0, W, H);
-          actx.drawImage(
-            img,
-            bounds.srcX, bounds.srcY, bounds.srcW, bounds.srcH,
-            0, 0, W, H
-          );
+      const alignedCanvas = document.createElement('canvas');
+      alignedCanvas.width = W;
+      alignedCanvas.height = H;
+      const actx = alignedCanvas.getContext('2d');
+      actx.fillStyle = '#ffffff';
+      actx.fillRect(0, 0, W, H);
+      actx.drawImage(
+        img,
+        bounds.srcX, bounds.srcY, bounds.srcW, bounds.srcH,
+        0, 0, W, H
+      );
 
-          // Compute adaptive paper background luminance to distinguish printed outline vs dark shading
-          const sampleBg = actx.getImageData(600, 300, 120, 30).data;
-          let bgSum = 0;
-          for (let p = 0; p < sampleBg.length; p += 4) {
-            bgSum += (0.299 * sampleBg[p] + 0.587 * sampleBg[p + 1] + 0.114 * sampleBg[p + 2]);
+      // Estimate adaptive paper luminance across the sheet
+      const sampleBg = actx.getImageData(Math.floor(W * 0.45), Math.floor(H * 0.2), 140, 40).data;
+      let bgSum = 0;
+      for (let p = 0; p < sampleBg.length; p += 4) {
+        bgSum += (0.299 * sampleBg[p] + 0.587 * sampleBg[p + 1] + 0.114 * sampleBg[p + 2]);
+      }
+      const paperWhiteLum = bgSum / (sampleBg.length / 4);
+      const darkPixelCutoff = Math.min(170, Math.max(95, paperWhiteLum * 0.64));
+
+      const letters = exam.optionsCount === 4 ? ['A', 'B', 'C', 'D'] : ['A', 'B', 'C', 'D', 'E'];
+      const userThreshold = appState.omrThreshold || 38;
+
+      // Step B: Use Tesseract OCR word bounding boxes to locate printed question numbers (1., 2., 3., ...)
+      // and printed option letters (A B C D E) or written answers directly on the scanned sheet!
+      let detectedAnchors = {}; // { questionNum: { numX, numY, letterBoxes: { A: {x,y}, ... }, inlineAnswer: '' } }
+      let maxDetectedQuestionY = 0;
+
+      try {
+        if (window.Tesseract) {
+          const ocrCanvas = document.createElement('canvas');
+          ocrCanvas.width = W;
+          ocrCanvas.height = H;
+          const octx = ocrCanvas.getContext('2d');
+          octx.filter = 'contrast(145%) grayscale(100%)';
+          octx.drawImage(alignedCanvas, 0, 0, W, H);
+
+          const ocrRes = await Tesseract.recognize(ocrCanvas.toDataURL('image/jpeg', 0.85), 'eng');
+          const words = (ocrRes && ocrRes.data && Array.isArray(ocrRes.data.words)) ? ocrRes.data.words : [];
+
+          // 1. Find all question number tokens ("1.", "1)", "1", "2.", etc.)
+          const numberTokens = [];
+          const optionTokens = [];
+
+          words.forEach(w => {
+            const rawText = (w.text || '').trim();
+            if (!rawText || !w.bbox) return;
+            const cx = Math.round((w.bbox.x0 + w.bbox.x1) / 2);
+            const cy = Math.round((w.bbox.y0 + w.bbox.y1) / 2);
+
+            // Ignore top header area (top 8% of page) unless numbers start high
+            const numMatch = rawText.match(/^(\d{1,3})[\.\)\:\-]?$/);
+            if (numMatch) {
+              const qNum = parseInt(numMatch[1], 10);
+              if (qNum >= 1 && qNum <= exam.pgCount && cy > H * 0.08) {
+                numberTokens.push({ qNum, cx, cy, x0: w.bbox.x0, x1: w.bbox.x1, y0: w.bbox.y0, y1: w.bbox.y1, rawText });
+              }
+            }
+
+            // Collect single option letters (A-E) or circled/bracketed letters like (A), [B]
+            const optMatch = rawText.match(/^[\(\[\{]?([A-E])[\)\]\}\.]?$/i);
+            if (optMatch) {
+              const letter = optMatch[1].toUpperCase();
+              if (letters.includes(letter)) {
+                optionTokens.push({ letter, cx, cy, x0: w.bbox.x0, x1: w.bbox.x1 });
+              }
+            }
+
+            // Also support inline format like "1. A" or "12) C" on non-bubble answer sheets
+            const inlineMatch = rawText.match(/^(\d{1,3})[\.\)\:\-]([A-E])$/i);
+            if (inlineMatch) {
+              const qNum = parseInt(inlineMatch[1], 10);
+              const letter = inlineMatch[2].toUpperCase();
+              if (qNum >= 1 && qNum <= exam.pgCount && letters.includes(letter)) {
+                detectedAnchors[qNum] = {
+                  numX: w.bbox.x0,
+                  numY: cy,
+                  letterBoxes: {},
+                  inlineAnswer: letter
+                };
+                if (cy > maxDetectedQuestionY) maxDetectedQuestionY = cy;
+              }
+            }
+          });
+
+          // Deduplicate question numbers (prefer tokens with punctuation like "1." or consistent column alignment)
+          const groupedByNum = {};
+          numberTokens.forEach(tok => {
+            if (!groupedByNum[tok.qNum]) groupedByNum[tok.qNum] = [];
+            groupedByNum[tok.qNum].push(tok);
+          });
+
+          Object.keys(groupedByNum).forEach(k => {
+            const qNum = parseInt(k, 10);
+            if (detectedAnchors[qNum]) return;
+            const candidates = groupedByNum[qNum];
+            // Prefer token with punctuation (e.g., "1.") or leftmost in its row
+            candidates.sort((a, b) => {
+              const aPunct = /[\.\)\:]/.test(a.rawText) ? 0 : 1;
+              const bPunct = /[\.\)\:]/.test(b.rawText) ? 0 : 1;
+              if (aPunct !== bPunct) return aPunct - bPunct;
+              return a.cx - b.cx;
+            });
+            const chosen = candidates[0];
+            if (chosen.cy > maxDetectedQuestionY) maxDetectedQuestionY = chosen.cy;
+
+            // Find option letters (A-E) aligned horizontally to the right of this question number
+            const rowOptions = optionTokens
+              .filter(opt => Math.abs(opt.cy - chosen.cy) <= 22 && opt.cx > chosen.x1 + 6 && opt.cx < chosen.x1 + 440)
+              .sort((a, b) => a.cx - b.cx);
+
+            const letterBoxes = {};
+            rowOptions.forEach(opt => {
+              if (!letterBoxes[opt.letter]) {
+                letterBoxes[opt.letter] = { cx: opt.cx, cy: opt.cy };
+              }
+            });
+
+            detectedAnchors[qNum] = {
+              numX: chosen.x1,
+              numY: chosen.cy,
+              letterBoxes,
+              inlineAnswer: ''
+            };
+          });
+        }
+      } catch (ocrErr) {
+        console.warn('Adaptive OCR layout scan fallback:', ocrErr);
+      }
+
+      // Step C: Interpolate missing question row positions from detected question numbers on the scanned sheet
+      const knownNums = Object.keys(detectedAnchors).map(Number).sort((a, b) => a - b);
+      let inferredSpacingX = 56;
+      let inferredFirstOffsetX = 65;
+
+      // Estimate average horizontal spacing between A, B, C, D, E from detected rows
+      const spacings = [];
+      const firstOffsets = [];
+      knownNums.forEach(qNum => {
+        const anchor = detectedAnchors[qNum];
+        const foundLetters = letters.filter(L => anchor.letterBoxes[L]);
+        if (foundLetters.length >= 2) {
+          const firstL = foundLetters[0];
+          const lastL = foundLetters[foundLetters.length - 1];
+          const idxDiff = letters.indexOf(lastL) - letters.indexOf(firstL);
+          if (idxDiff > 0) {
+            spacings.push((anchor.letterBoxes[lastL].cx - anchor.letterBoxes[firstL].cx) / idxDiff);
           }
-          const paperWhiteLum = bgSum / (sampleBg.length / 4);
-          // Dynamic dark ink threshold relative to paper brightness
-          const darkPixelCutoff = Math.min(165, Math.max(95, paperWhiteLum * 0.62));
+          firstOffsets.push(anchor.letterBoxes[firstL].cx - anchor.numX - letters.indexOf(firstL) * inferredSpacingX);
+        }
+      });
+      if (spacings.length > 0) {
+        inferredSpacingX = Math.round(spacings.reduce((a, b) => a + b, 0) / spacings.length);
+      }
+      if (firstOffsets.length > 0) {
+        inferredFirstOffsetX = Math.max(28, Math.round(firstOffsets.reduce((a, b) => a + b, 0) / firstOffsets.length));
+      }
 
-          // Step B: Map exact horizontal (X) & vertical (Y) coordinates of printed letters A, B, C, D, E
-          const letters = exam.optionsCount === 4 ? ['A', 'B', 'C', 'D'] : ['A', 'B', 'C', 'D', 'E'];
-          const cols = exam.pgCount > 25 ? 2 : 1;
-          const perCol = Math.ceil(exam.pgCount / cols);
-          const userThreshold = appState.omrThreshold || 38;
+      // Fallback grid parameters if very few numbers were printed/readable
+      const fallbackCols = exam.pgCount > 25 ? 2 : 1;
+      const fallbackPerCol = Math.ceil(exam.pgCount / fallbackCols);
 
-          const pgDetections = [];
+      const pgDetections = [];
 
-          // Process sequentially from Question 1 to Last Question (exam.pgCount)
-          for (let i = 1; i <= exam.pgCount; i++) {
-            const colIdx = Math.floor((i - 1) / perCol);
-            const rowIdx = (i - 1) % perCol;
-            const startX = 110 + colIdx * 520;
-            const y = 365 + rowIdx * 42;
+      // Process sequentially from Question 1 to Last Question (exam.pgCount)
+      for (let i = 1; i <= exam.pgCount; i++) {
+        let anchor = detectedAnchors[i];
 
-            // Draw subtle row guide line on visual overlay
-            actx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-            actx.lineWidth = 1;
-            actx.strokeRect(startX - 8, y - 19, 65 + letters.length * 56, 38);
+        // If question i wasn't directly OCR'd, interpolate its exact coordinates from neighboring question numbers on the scanned sheet
+        if (!anchor) {
+          const prevNum = [...knownNums].reverse().find(n => n < i);
+          const nextNum = knownNums.find(n => n > i);
 
-            const scores = {};
-            const bubbleCenters = {};
+          if (prevNum && nextNum && Math.abs(detectedAnchors[nextNum].numX - detectedAnchors[prevNum].numX) < 80) {
+            const ratio = (i - prevNum) / (nextNum - prevNum);
+            anchor = {
+              numX: Math.round(detectedAnchors[prevNum].numX + ratio * (detectedAnchors[nextNum].numX - detectedAnchors[prevNum].numX)),
+              numY: Math.round(detectedAnchors[prevNum].numY + ratio * (detectedAnchors[nextNum].numY - detectedAnchors[prevNum].numY)),
+              letterBoxes: {},
+              inlineAnswer: ''
+            };
+          } else if (prevNum) {
+            // Estimate vertical step from previous pair in same column
+            const prev2 = [...knownNums].reverse().find(n => n < prevNum && Math.abs(detectedAnchors[n].numX - detectedAnchors[prevNum].numX) < 80);
+            const stepY = prev2 ? (detectedAnchors[prevNum].numY - detectedAnchors[prev2].numY) / (prevNum - prev2) : 42;
+            anchor = {
+              numX: detectedAnchors[prevNum].numX,
+              numY: Math.round(detectedAnchors[prevNum].numY + (i - prevNum) * stepY),
+              letterBoxes: {},
+              inlineAnswer: ''
+            };
+          } else if (nextNum) {
+            const next2 = knownNums.find(n => n > nextNum && Math.abs(detectedAnchors[n].numX - detectedAnchors[nextNum].numX) < 80);
+            const stepY = next2 ? (detectedAnchors[next2].numY - detectedAnchors[nextNum].numY) / (next2 - nextNum) : 42;
+            anchor = {
+              numX: detectedAnchors[nextNum].numX,
+              numY: Math.round(detectedAnchors[nextNum].numY - (nextNum - i) * stepY),
+              letterBoxes: {},
+              inlineAnswer: ''
+            };
+          } else {
+            const colIdx = Math.floor((i - 1) / fallbackPerCol);
+            const rowIdx = (i - 1) % fallbackPerCol;
+            anchor = {
+              numX: 128 + colIdx * 520,
+              numY: 365 + rowIdx * 42,
+              letterBoxes: {},
+              inlineAnswer: ''
+            };
+          }
+        }
 
-            letters.forEach((L, lIdx) => {
-              const expectedCx = startX + 65 + lIdx * 56;
-              // Local centroid refinement (+-4px) to lock onto the exact bubble center
-              let bestCx = expectedCx;
-              let bestCy = y;
-              let maxFill = -1;
+        if (anchor.numY > maxDetectedQuestionY) maxDetectedQuestionY = anchor.numY;
 
-              for (let dy = -3; dy <= 3; dy += 3) {
-                for (let dx = -3; dx <= 3; dx += 3) {
-                  const testX = expectedCx + dx;
-                  const testY = y + dy;
-                  const patch = actx.getImageData(testX - 10, testY - 10, 20, 20).data;
-                  let darkCount = 0;
-                  let totalCount = 0;
-                  for (let py = -10; py < 10; py++) {
-                    for (let px = -10; px < 10; px++) {
-                      // Circular mask (r <= 9.5) ignores outer printed border ring and measures inner shaded core
-                      if (px * px + py * py <= 90) {
-                        const idx = ((py + 10) * 20 + (px + 10)) * 4;
-                        const lum = 0.299 * patch[idx] + 0.587 * patch[idx + 1] + 0.114 * patch[idx + 2];
-                        if (lum < darkPixelCutoff) darkCount++;
-                        totalCount++;
-                      }
-                    }
-                  }
-                  const pct = Math.round((darkCount / Math.max(1, totalCount)) * 100);
-                  if (pct > maxFill) {
-                    maxFill = pct;
-                    bestCx = testX;
-                    bestCy = testY;
+        // Draw detected question number anchor box on visual verification canvas
+        actx.strokeStyle = 'rgba(14, 165, 233, 0.55)';
+        actx.lineWidth = 1.5;
+        actx.strokeRect(
+          Math.max(4, anchor.numX - 34),
+          Math.max(4, anchor.numY - 19),
+          Math.min(W - 10, inferredFirstOffsetX + letters.length * inferredSpacingX + 36),
+          38
+        );
+
+        // If inline text answer like "1. A" was read directly next to question number
+        if (anchor.inlineAnswer) {
+          const scores = {};
+          letters.forEach(L => { scores[L] = L === anchor.inlineAnswer ? 95 : 5; });
+          actx.fillStyle = '#059669';
+          actx.font = 'bold 16px Inter, sans-serif';
+          actx.fillText(`→ ${anchor.inlineAnswer}`, anchor.numX + 18, anchor.numY + 5);
+
+          pgDetections.push({
+            number: i,
+            selected: anchor.inlineAnswer,
+            rawSelected: anchor.inlineAnswer,
+            status: 'Terbaca',
+            confidence: 95,
+            scores
+          });
+          continue;
+        }
+
+        // Measure shading darkness of each option (A-E) aligned with this scanned question row
+        const scores = {};
+        const bubbleCenters = {};
+
+        letters.forEach((L, lIdx) => {
+          const mapped = anchor.letterBoxes && anchor.letterBoxes[L];
+          const expectedCx = mapped ? mapped.cx : Math.round(anchor.numX + inferredFirstOffsetX + lIdx * inferredSpacingX);
+          const expectedCy = mapped ? mapped.cy : anchor.numY;
+
+          let bestCx = expectedCx;
+          let bestCy = expectedCy;
+          let maxFill = -1;
+
+          for (let dy = -4; dy <= 4; dy += 2) {
+            for (let dx = -4; dx <= 4; dx += 2) {
+              const testX = Math.max(12, Math.min(W - 12, expectedCx + dx));
+              const testY = Math.max(12, Math.min(H - 12, expectedCy + dy));
+              const patch = actx.getImageData(testX - 10, testY - 10, 20, 20).data;
+              let darkCount = 0;
+              let totalCount = 0;
+              for (let py = -10; py < 10; py++) {
+                for (let px = -10; px < 10; px++) {
+                  if (px * px + py * py <= 90) {
+                    const idx = ((py + 10) * 20 + (px + 10)) * 4;
+                    const lum = 0.299 * patch[idx] + 0.587 * patch[idx + 1] + 0.114 * patch[idx + 2];
+                    if (lum < darkPixelCutoff) darkCount++;
+                    totalCount++;
                   }
                 }
               }
-
-              scores[L] = maxFill;
-              bubbleCenters[L] = { cx: bestCx, cy: bestCy };
-            });
-
-            // Compare darkness across all options (A-E) in this row relative to unshaded baseline
-            const sorted = Object.entries(scores).sort((a, b) => b[1] - a[1]);
-            const top = sorted[0];
-            const second = sorted[1];
-            const unshadedBaseline = sorted[sorted.length - 1][1]; // Lightest (unshaded) bubble in the same row
-            const netDarknessTop = top[1] - unshadedBaseline;
-            const netDarknessSecond = second ? (second[1] - unshadedBaseline) : 0;
-
-            let selected = '';
-            let status = 'Kosong';
-            let confidence = 96;
-
-            // A bubble is considered shaded/blocked if its core darkness exceeds threshold AND stands out from unshaded bubbles
-            const effectiveThreshold = Math.max(25, userThreshold - 4);
-            if (top[1] >= effectiveThreshold && netDarknessTop >= 18) {
-              if (second && second[1] >= effectiveThreshold && netDarknessSecond >= 18 && (top[1] - second[1]) < 16) {
-                selected = top[0] + ',' + second[0];
-                status = 'Ganda';
-                confidence = 62;
-              } else if ((top[1] - (second ? second[1] : 0)) < 14) {
-                selected = top[0];
-                status = 'Tidak yakin';
-                confidence = 58;
-              } else {
-                selected = top[0];
-                status = 'Terbaca';
-                confidence = Math.min(99, 78 + Math.round(netDarknessTop * 0.35));
+              const pct = Math.round((darkCount / Math.max(1, totalCount)) * 100);
+              if (pct > maxFill) {
+                maxFill = pct;
+                bestCx = testX;
+                bestCy = testY;
               }
-            } else if (top[1] >= effectiveThreshold - 8 && netDarknessTop >= 12) {
-              selected = top[0];
-              status = 'Tidak yakin';
-              confidence = 54;
             }
-
-            // Annotate detected shaded letter directly on the visual verification image
-            letters.forEach(L => {
-              const { cx, cy } = bubbleCenters[L];
-              if (selected.split(',').includes(L)) {
-                actx.strokeStyle = status === 'Terbaca' ? '#10b981' : '#f59e0b';
-                actx.lineWidth = 3.5;
-                actx.strokeRect(cx - 18, cy - 18, 36, 36);
-
-                actx.fillStyle = status === 'Terbaca' ? '#059669' : '#d97706';
-                actx.font = 'bold 13px Inter, sans-serif';
-                actx.fillText(L, cx - 4, cy - 21);
-              }
-            });
-
-            pgDetections.push({
-              number: i,
-              selected: status === 'Ganda' ? top[0] : selected,
-              rawSelected: selected,
-              status,
-              confidence,
-              scores
-            });
           }
 
-          // Check if student identity area has ink
-          const idRegion = actx.getImageData(110, 185, 450, 70).data;
-          let idDark = 0;
-          for (let p = 0; p < idRegion.length; p += 16) {
-            const lum = 0.299 * idRegion[p] + 0.587 * idRegion[p + 1] + 0.114 * idRegion[p + 2];
-            if (lum < darkPixelCutoff) idDark++;
-          }
-          const hasHandwrittenId = idDark > 110;
+          scores[L] = maxFill;
+          bubbleCenters[L] = { cx: bestCx, cy: bestCy };
+        });
 
-          resolve({
-            enhancedDataUrl: alignedCanvas.toDataURL('image/jpeg', 0.92),
-            studentName: hasHandwrittenId ? 'Budi Santoso Wijaya' : 'Siswa Terpindai #' + (appState.results.length + 1),
-            studentId: hasHandwrittenId ? '20260815' : '202608' + String(appState.results.length + 1).padStart(2, '0'),
-            pgDetections
-          });
-        };
-        img.src = dataUrl;
-      });
+        const sorted = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+        const top = sorted[0];
+        const second = sorted[1];
+        const unshadedBaseline = sorted[sorted.length - 1][1];
+        const netDarknessTop = top[1] - unshadedBaseline;
+        const netDarknessSecond = second ? (second[1] - unshadedBaseline) : 0;
+
+        let selected = '';
+        let status = 'Kosong';
+        let confidence = 96;
+
+        const effectiveThreshold = Math.max(25, userThreshold - 4);
+        if (top[1] >= effectiveThreshold && netDarknessTop >= 18) {
+          if (second && second[1] >= effectiveThreshold && netDarknessSecond >= 18 && (top[1] - second[1]) < 16) {
+            selected = top[0] + ',' + second[0];
+            status = 'Ganda';
+            confidence = 62;
+          } else if ((top[1] - (second ? second[1] : 0)) < 14) {
+            selected = top[0];
+            status = 'Tidak yakin';
+            confidence = 58;
+          } else {
+            selected = top[0];
+            status = 'Terbaca';
+            confidence = Math.min(99, 78 + Math.round(netDarknessTop * 0.35));
+          }
+        } else if (top[1] >= effectiveThreshold - 8 && netDarknessTop >= 12) {
+          selected = top[0];
+          status = 'Tidak yakin';
+          confidence = 54;
+        }
+
+        // Annotate detected shaded letter directly on the visual verification image
+        letters.forEach(L => {
+          const { cx, cy } = bubbleCenters[L];
+          if (selected.split(',').includes(L)) {
+            actx.strokeStyle = status === 'Terbaca' ? '#10b981' : '#f59e0b';
+            actx.lineWidth = 3.5;
+            actx.strokeRect(cx - 18, cy - 18, 36, 36);
+
+            actx.fillStyle = status === 'Terbaca' ? '#059669' : '#d97706';
+            actx.font = 'bold 13px Inter, sans-serif';
+            actx.fillText(L, cx - 4, cy - 21);
+          }
+        });
+
+        pgDetections.push({
+          number: i,
+          selected: status === 'Ganda' ? top[0] : selected,
+          rawSelected: selected,
+          status,
+          confidence,
+          scores
+        });
+      }
+
+      // Check if student identity area has ink
+      const idRegion = actx.getImageData(110, 140, 450, 90).data;
+      let idDark = 0;
+      for (let p = 0; p < idRegion.length; p += 16) {
+        const lum = 0.299 * idRegion[p] + 0.587 * idRegion[p + 1] + 0.114 * idRegion[p + 2];
+        if (lum < darkPixelCutoff) idDark++;
+      }
+      const hasHandwrittenId = idDark > 110;
+
+      return {
+        enhancedDataUrl: alignedCanvas.toDataURL('image/jpeg', 0.92),
+        studentName: hasHandwrittenId ? 'Budi Santoso Wijaya' : 'Siswa Terpindai #' + (appState.results.length + 1),
+        studentId: hasHandwrittenId ? '20260815' : '202608' + String(appState.results.length + 1).padStart(2, '0'),
+        pgDetections,
+        detectedEssayStartY: maxDetectedQuestionY > 0 ? maxDetectedQuestionY + 45 : 0
+      };
     }
 
     // Helper: Detect 4 Black Corner Registration Squares on A4 Sheet to align outer crop
@@ -2706,12 +2907,12 @@
       return { srcX: 0, srcY: 0, srcW: W, srcH: H };
     }
 
-    async function analyzeEssayHandwriting(processedDataUrl, exam) {
+    async function analyzeEssayHandwriting(processedDataUrl, exam, customEssayStartY = 0) {
       if (exam.mode === 'pg_only' || exam.essayCount === 0) return [];
 
       const img = await loadImage(processedDataUrl);
       const perCol = Math.ceil(exam.pgCount / (exam.pgCount > 25 ? 2 : 1));
-      const pgEndY = 365 + perCol * 42 + 40;
+      const pgEndY = customEssayStartY > 0 ? customEssayStartY : (365 + perCol * 42 + 40);
 
       const detections = [];
       for (let e = 1; e <= exam.essayCount; e++) {
