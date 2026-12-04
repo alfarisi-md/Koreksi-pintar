@@ -625,9 +625,43 @@
 
         <!-- Step 1: Capture / Upload Controls -->
         <div id="scan-capture-stage" class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-6">
+          <!-- Mandatory Student Identity Input Before Scan / Manual Entry -->
+          <div class="p-5 rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-emerald-600 text-white font-extrabold text-sm flex items-center justify-center shadow-2xs">
+                  <i class="fa-solid fa-user-graduate"></i>
+                </span>
+                <div>
+                  <h3 class="font-extrabold text-sm sm:text-base text-emerald-950">Identitas Siswa (Wajib Diisi Sebelum Scan / Input Manual)</h3>
+                  <p class="text-xs text-emerald-700">Lengkapi nama siswa dan kelas terlebih dahulu sebelum memilih metode pemindaian atau input manual.</p>
+                </div>
+              </div>
+              <span class="hidden sm:inline-block px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 text-[11px] font-extrabold">Wajib Diisi</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Nama Siswa *</label>
+                <input type="text" id="pre-scan-student-name" placeholder="Masukkan nama lengkap siswa..."
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-emerald-300 text-sm font-bold bg-white focus:ring-2 focus:ring-emerald-500 outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Kelas *</label>
+                <input type="text" id="pre-scan-student-class" placeholder="Contoh: VIII-A"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-emerald-300 text-sm font-bold bg-white focus:ring-2 focus:ring-emerald-500 outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Nomor Peserta (Opsional)</label>
+                <input type="text" id="pre-scan-student-id" placeholder="Contoh: 20260801"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-emerald-300 text-sm font-bold bg-white focus:ring-2 focus:ring-emerald-500 outline-none" />
+              </div>
+            </div>
+          </div>
+
           <!-- Mode Selector Buttons -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <button onclick="startRearCamera()" class="p-5 rounded-2xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-base shadow-md transition flex items-center justify-center gap-3">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <button type="button" onclick="handleStartRearCamera()" class="p-5 rounded-2xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-base shadow-md transition flex items-center justify-center gap-3">
               <i class="fa-solid fa-camera text-2xl"></i>
               <div class="text-left">
                 <span class="block leading-tight">1. Scan Kamera Belakang HP</span>
@@ -635,14 +669,22 @@
               </div>
             </button>
 
-            <label class="p-5 rounded-2xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-base shadow-md transition flex items-center justify-center gap-3 cursor-pointer">
+            <button type="button" onclick="triggerScanFileUpload()" class="p-5 rounded-2xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-base shadow-md transition flex items-center justify-center gap-3">
               <i class="fa-solid fa-image text-2xl text-sky-400"></i>
               <div class="text-left">
                 <span class="block leading-tight">2. Upload Foto dari Galeri</span>
                 <span class="text-xs font-normal text-slate-300">Pilih foto lembar jawaban A4 (JPG/PNG)</span>
               </div>
-              <input type="file" id="scan-file-input" accept="image/*" onchange="handleScanFileUpload(event)" class="hidden" />
-            </label>
+            </button>
+            <input type="file" id="scan-file-input" accept="image/*" onchange="handleScanFileUpload(event)" class="hidden" />
+
+            <button type="button" onclick="startManualStudentEntry()" class="p-5 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-bold text-base shadow-md transition flex items-center justify-center gap-3">
+              <i class="fa-solid fa-keyboard text-2xl"></i>
+              <div class="text-left">
+                <span class="block leading-tight">3. Input Jawaban Manual</span>
+                <span class="text-xs font-normal text-amber-50">Isi langsung PG & Uraian jika kamera eror</span>
+              </div>
+            </button>
           </div>
 
           <!-- Demo Sheet Generator Button for Instant Testing -->
@@ -745,16 +787,19 @@
                 <p class="text-xs text-slate-500">Periksa identitas siswa, status jawaban tidak yakin/ganda, dan teks hasil OCR uraian sebelum menghitung nilai akhir.</p>
               </div>
               <div class="flex flex-wrap gap-2">
-                <button onclick="viewProcessedCanvasModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5">
-                  <i class="fa-solid fa-eye"></i> Lihat Foto Terkalibrasi
-                </button>
-                <button onclick="finalizeAndCalculateScore()" class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-md flex items-center gap-2">
-                  <i class="fa-solid fa-calculator"></i> Hitung Nilai Akhir
-                </button>
-              </div>
+              <button id="btn-back-to-scan-mode" onclick="resetScanToCaptureStage()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5">
+                <i class="fa-solid fa-arrow-left"></i> Ganti Metode
+              </button>
+              <button id="btn-view-calibrated-img" onclick="viewProcessedCanvasModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5">
+                <i class="fa-solid fa-eye"></i> Lihat Foto Terkalibrasi
+              </button>
+              <button onclick="finalizeAndCalculateScore()" class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-md flex items-center gap-2">
+                <i class="fa-solid fa-calculator"></i> Hitung Nilai Akhir
+              </button>
             </div>
+          </div>
 
-            <!-- Student Identity Verification Form -->
+          <!-- Student Identity Verification Form -->
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-5 p-4 rounded-xl bg-slate-50 border border-slate-200">
               <div>
                 <label class="block text-xs font-bold text-slate-600 mb-1">Nama Siswa (Terdeteksi) *</label>
@@ -774,14 +819,17 @@
           <!-- OMR Bubble Detection Review -->
           <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-              <h4 class="font-bold text-lg text-slate-800 flex items-center gap-2">
-                <i class="fa-solid fa-bullseye text-brand-600"></i> Pembacaan Arsiran Pilihan Ganda (OMR)
-              </h4>
+              <div>
+                <h4 class="font-bold text-lg text-slate-800 flex items-center gap-2">
+                  <i class="fa-solid fa-bullseye text-emerald-600"></i> Pembacaan Arsiran Pilihan Ganda (Nomor 1 – Terakhir)
+                </h4>
+                <p class="text-xs text-slate-500 mt-0.5">Sistem membandingkan kepekatan blok hitam setiap bulatan terhadap posisi huruf tercetak (A–E).</p>
+              </div>
               <div class="flex flex-wrap gap-2 text-xs font-semibold">
                 <span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">Terbaca</span>
                 <span class="px-2.5 py-1 rounded-full bg-slate-200 text-slate-700">Kosong</span>
                 <span class="px-2.5 py-1 rounded-full bg-rose-100 text-rose-800">Ganda</span>
-                <span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Tidak Yakin (Periksa)</span>
+                <span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Tidak Yakin</span>
               </div>
             </div>
 
@@ -790,12 +838,26 @@
               <span>Sistem mendeteksi beberapa bulatan dengan tingkat keyakinan rendah / ganda. Silakan klik tombol huruf untuk memperbaiki jawaban secara manual.</span>
             </div>
 
-            <div id="omr-review-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+            <!-- Tidy Sequential Table View for OMR Detection (No. 1 to Last) -->
+            <div class="overflow-x-auto border border-slate-200 rounded-2xl max-h-[520px]">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-slate-50 sticky top-0 z-10 border-b border-slate-200 text-xs font-extrabold text-slate-600 uppercase">
+                  <tr>
+                    <th class="py-3 px-4 w-20">No. Soal</th>
+                    <th class="py-3 px-4">Deteksi Blok / Arsiran Bulatan (A–E)</th>
+                    <th class="py-3 px-4 w-32 text-center">Terbaca</th>
+                    <th class="py-3 px-4 w-36 text-center">Status & Keyakinan</th>
+                    <th class="py-3 px-4 w-24 text-right">Reset</th>
+                  </tr>
+                </thead>
+                <tbody id="omr-review-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+              </table>
+            </div>
           </div>
 
           <!-- Essay OCR & Semantic Comparison Review -->
           <div id="essay-review-section" class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-            <h4 class="font-bold text-lg text-slate-800 mb-4 flex items-center gap-2">
+            <h4 id="essay-review-heading" class="font-bold text-lg text-slate-800 mb-4 flex items-center gap-2">
               <i class="fa-solid fa-pen-nib text-brand-600"></i> Pembacaan Tulisan Uraian (OCR & Kesamaan Makna)
             </h4>
             <div id="essay-review-list" class="space-y-5"></div>
@@ -1100,6 +1162,7 @@
 
     // Temporary Scan Session State
     let currentScanSession = {
+      isManualMode: false,
       rawImageDataUrl: null,
       processedImageDataUrl: null,
       warnings: [],
@@ -1987,14 +2050,128 @@
     function renderScanView() {
       const exam = getActiveExam();
       document.getElementById('scan-active-exam-label').textContent = `${exam.name} (${exam.className})`;
+
+      const classInput = document.getElementById('pre-scan-student-class');
+      if (classInput && !classInput.value.trim()) {
+        classInput.value = exam.className || '';
+      }
       
-      // Reset stages if no active review
-      if (!currentScanSession.rawImageDataUrl) {
+      // Reset stages if no active review or manual entry session
+      if (!currentScanSession.rawImageDataUrl && !currentScanSession.isManualMode) {
         document.getElementById('scan-capture-stage').classList.remove('hidden');
         document.getElementById('scan-processing-stage').classList.add('hidden');
         document.getElementById('scan-review-stage').classList.add('hidden');
         document.getElementById('captured-preview-container').classList.add('hidden');
       }
+    }
+
+    function validatePreScanStudentInfo() {
+      const nameInput = document.getElementById('pre-scan-student-name');
+      const classInput = document.getElementById('pre-scan-student-class');
+      const idInput = document.getElementById('pre-scan-student-id');
+
+      const studentName = nameInput ? nameInput.value.trim() : '';
+      const studentClass = classInput ? classInput.value.trim() : '';
+      const studentId = idInput ? idInput.value.trim() : '';
+
+      if (!studentName) {
+        showToast('Harap isi Nama Siswa terlebih dahulu sebelum memulai scan atau input manual!', 'warning');
+        if (nameInput) nameInput.focus();
+        return null;
+      }
+
+      if (!studentClass) {
+        showToast('Harap isi Kelas siswa terlebih dahulu sebelum memulai scan atau input manual!', 'warning');
+        if (classInput) classInput.focus();
+        return null;
+      }
+
+      const nextNum = appState.results.length + 1;
+      return {
+        studentName,
+        studentClass,
+        studentId: studentId || ('202608' + String(nextNum).padStart(2, '0'))
+      };
+    }
+
+    function handleStartRearCamera() {
+      const info = validatePreScanStudentInfo();
+      if (!info) return;
+      currentScanSession.studentName = info.studentName;
+      currentScanSession.studentClass = info.studentClass;
+      currentScanSession.studentId = info.studentId;
+      startRearCamera();
+    }
+
+    function triggerScanFileUpload() {
+      const info = validatePreScanStudentInfo();
+      if (!info) return;
+      currentScanSession.studentName = info.studentName;
+      currentScanSession.studentClass = info.studentClass;
+      currentScanSession.studentId = info.studentId;
+      document.getElementById('scan-file-input').click();
+    }
+
+    function resetScanToCaptureStage() {
+      stopCamera();
+      currentScanSession.isManualMode = false;
+      currentScanSession.rawImageDataUrl = null;
+      currentScanSession.processedImageDataUrl = null;
+      document.getElementById('scan-review-stage').classList.add('hidden');
+      document.getElementById('scan-processing-stage').classList.add('hidden');
+      document.getElementById('captured-preview-container').classList.add('hidden');
+      document.getElementById('scan-capture-stage').classList.remove('hidden');
+    }
+
+    function startManualStudentEntry() {
+      const info = validatePreScanStudentInfo();
+      if (!info) return;
+
+      stopCamera();
+      const exam = getActiveExam();
+
+      const pgDetections = [];
+      for (let i = 1; i <= exam.pgCount; i++) {
+        pgDetections.push({
+          number: i,
+          selected: '',
+          rawSelected: '',
+          status: 'Kosong',
+          confidence: 100,
+          scores: {}
+        });
+      }
+
+      const essayDetections = [];
+      if (exam.mode === 'pg_essay' && exam.essayCount > 0) {
+        for (let e = 1; e <= exam.essayCount; e++) {
+          essayDetections.push({
+            number: e,
+            cropDataUrl: '',
+            ocrText: '',
+            similarity: 0,
+            status: 'Salah',
+            scorePercent: 0
+          });
+        }
+      }
+
+      currentScanSession = {
+        isManualMode: true,
+        rawImageDataUrl: null,
+        processedImageDataUrl: '',
+        warnings: [],
+        studentName: info.studentName,
+        studentId: info.studentId,
+        studentClass: info.studentClass,
+        pgDetections,
+        essayDetections
+      };
+
+      document.getElementById('scan-capture-stage').classList.add('hidden');
+      document.getElementById('scan-processing-stage').classList.add('hidden');
+      renderScanReviewUI(exam);
+      showToast(`Mode input manual aktif untuk ${info.studentName} (${info.studentClass}).`, 'info');
     }
 
     async function startRearCamera() {
@@ -2275,10 +2452,14 @@
       // Step 2: Contrast Enhancement & Student Identity Detection
       updateStep(50, '2. Meningkatkan kontras LJK & mendeteksi identitas siswa...', 2);
       const analysis = await analyzeImageForOMR(currentScanSession.rawImageDataUrl, exam);
+      const preName = document.getElementById('pre-scan-student-name')?.value.trim();
+      const preClass = document.getElementById('pre-scan-student-class')?.value.trim();
+      const preId = document.getElementById('pre-scan-student-id')?.value.trim();
+
       currentScanSession.processedImageDataUrl = analysis.enhancedDataUrl;
-      currentScanSession.studentName = analysis.studentName;
-      currentScanSession.studentId = analysis.studentId;
-      currentScanSession.studentClass = exam.className;
+      currentScanSession.studentName = preName || analysis.studentName;
+      currentScanSession.studentId = preId || analysis.studentId;
+      currentScanSession.studentClass = preClass || exam.className;
       await sleep(350);
 
       // Step 3: OMR Bubble Shading Darkness Analysis
@@ -2292,6 +2473,7 @@
       await sleep(300);
 
       // Populate Review UI
+      currentScanSession.isManualMode = false;
       document.getElementById('scan-processing-stage').classList.add('hidden');
       renderScanReviewUI(exam);
     }
@@ -2308,78 +2490,144 @@
           canvas.height = H;
           const ctx = canvas.getContext('2d');
 
-          // Draw image & enhance contrast for OMR readability
-          ctx.filter = 'contrast(125%) brightness(104%)';
+          // Draw image & enhance contrast for sharp black-fill detection
+          ctx.filter = 'contrast(135%) brightness(105%) grayscale(100%)';
           ctx.drawImage(img, 0, 0, W, H);
           ctx.filter = 'none';
 
-          // Draw visual OMR calibration overlay markers on processed preview
+          // Step A: Detect 4 Corner Registration Markers to align paper bounds & skew
+          const rawGray = ctx.getImageData(0, 0, W, H);
+          const bounds = detectCornerMarkers(rawGray, W, H);
+
+          // Re-draw cropped & aligned paper onto clean color-annotated canvas
+          const alignedCanvas = document.createElement('canvas');
+          alignedCanvas.width = W;
+          alignedCanvas.height = H;
+          const actx = alignedCanvas.getContext('2d');
+          actx.fillStyle = '#ffffff';
+          actx.fillRect(0, 0, W, H);
+          actx.drawImage(
+            img,
+            bounds.srcX, bounds.srcY, bounds.srcW, bounds.srcH,
+            0, 0, W, H
+          );
+
+          // Compute adaptive paper background luminance to distinguish printed outline vs dark shading
+          const sampleBg = actx.getImageData(600, 300, 120, 30).data;
+          let bgSum = 0;
+          for (let p = 0; p < sampleBg.length; p += 4) {
+            bgSum += (0.299 * sampleBg[p] + 0.587 * sampleBg[p + 1] + 0.114 * sampleBg[p + 2]);
+          }
+          const paperWhiteLum = bgSum / (sampleBg.length / 4);
+          // Dynamic dark ink threshold relative to paper brightness
+          const darkPixelCutoff = Math.min(165, Math.max(95, paperWhiteLum * 0.62));
+
+          // Step B: Map exact horizontal (X) & vertical (Y) coordinates of printed letters A, B, C, D, E
           const letters = exam.optionsCount === 4 ? ['A', 'B', 'C', 'D'] : ['A', 'B', 'C', 'D', 'E'];
           const cols = exam.pgCount > 25 ? 2 : 1;
           const perCol = Math.ceil(exam.pgCount / cols);
-          const threshold = appState.omrThreshold || 38;
+          const userThreshold = appState.omrThreshold || 38;
 
           const pgDetections = [];
 
+          // Process sequentially from Question 1 to Last Question (exam.pgCount)
           for (let i = 1; i <= exam.pgCount; i++) {
             const colIdx = Math.floor((i - 1) / perCol);
             const rowIdx = (i - 1) % perCol;
             const startX = 110 + colIdx * 520;
             const y = 365 + rowIdx * 42;
 
+            // Draw subtle row guide line on visual overlay
+            actx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+            actx.lineWidth = 1;
+            actx.strokeRect(startX - 8, y - 19, 65 + letters.length * 56, 38);
+
             const scores = {};
+            const bubbleCenters = {};
+
             letters.forEach((L, lIdx) => {
-              const cx = startX + 65 + lIdx * 56;
-              // Sample circular region (radius 12px) inside bubble to measure actual ink/pencil darkness
-              const imgData = ctx.getImageData(cx - 11, y - 11, 22, 22).data;
-              let darkPixels = 0;
-              let totalPixels = 0;
-              for (let p = 0; p < imgData.length; p += 4) {
-                const lum = 0.299 * imgData[p] + 0.587 * imgData[p + 1] + 0.114 * imgData[p + 2];
-                // Exclude thin printed border ring by checking inner core darkness
-                if (lum < 140) darkPixels++;
-                totalPixels++;
+              const expectedCx = startX + 65 + lIdx * 56;
+              // Local centroid refinement (+-4px) to lock onto the exact bubble center
+              let bestCx = expectedCx;
+              let bestCy = y;
+              let maxFill = -1;
+
+              for (let dy = -3; dy <= 3; dy += 3) {
+                for (let dx = -3; dx <= 3; dx += 3) {
+                  const testX = expectedCx + dx;
+                  const testY = y + dy;
+                  const patch = actx.getImageData(testX - 10, testY - 10, 20, 20).data;
+                  let darkCount = 0;
+                  let totalCount = 0;
+                  for (let py = -10; py < 10; py++) {
+                    for (let px = -10; px < 10; px++) {
+                      // Circular mask (r <= 9.5) ignores outer printed border ring and measures inner shaded core
+                      if (px * px + py * py <= 90) {
+                        const idx = ((py + 10) * 20 + (px + 10)) * 4;
+                        const lum = 0.299 * patch[idx] + 0.587 * patch[idx + 1] + 0.114 * patch[idx + 2];
+                        if (lum < darkPixelCutoff) darkCount++;
+                        totalCount++;
+                      }
+                    }
+                  }
+                  const pct = Math.round((darkCount / Math.max(1, totalCount)) * 100);
+                  if (pct > maxFill) {
+                    maxFill = pct;
+                    bestCx = testX;
+                    bestCy = testY;
+                  }
+                }
               }
-              const darknessPercent = Math.round((darkPixels / totalPixels) * 100);
-              scores[L] = darknessPercent;
+
+              scores[L] = maxFill;
+              bubbleCenters[L] = { cx: bestCx, cy: bestCy };
             });
 
-            // Determine filled bubbles based on darkness comparison
+            // Compare darkness across all options (A-E) in this row relative to unshaded baseline
             const sorted = Object.entries(scores).sort((a, b) => b[1] - a[1]);
             const top = sorted[0];
             const second = sorted[1];
+            const unshadedBaseline = sorted[sorted.length - 1][1]; // Lightest (unshaded) bubble in the same row
+            const netDarknessTop = top[1] - unshadedBaseline;
+            const netDarknessSecond = second ? (second[1] - unshadedBaseline) : 0;
 
             let selected = '';
             let status = 'Kosong';
-            let confidence = 95;
+            let confidence = 96;
 
-            if (top[1] >= threshold) {
-              if (second && second[1] >= threshold && (top[1] - second[1]) < 15) {
+            // A bubble is considered shaded/blocked if its core darkness exceeds threshold AND stands out from unshaded bubbles
+            const effectiveThreshold = Math.max(25, userThreshold - 4);
+            if (top[1] >= effectiveThreshold && netDarknessTop >= 18) {
+              if (second && second[1] >= effectiveThreshold && netDarknessSecond >= 18 && (top[1] - second[1]) < 16) {
                 selected = top[0] + ',' + second[0];
                 status = 'Ganda';
-                confidence = 65;
-              } else if ((top[1] - (second ? second[1] : 0)) < 12) {
+                confidence = 62;
+              } else if ((top[1] - (second ? second[1] : 0)) < 14) {
                 selected = top[0];
                 status = 'Tidak yakin';
                 confidence = 58;
               } else {
                 selected = top[0];
                 status = 'Terbaca';
-                confidence = Math.min(99, 75 + Math.round((top[1] - threshold) * 0.6));
+                confidence = Math.min(99, 78 + Math.round(netDarknessTop * 0.35));
               }
-            } else if (top[1] >= threshold - 10) {
+            } else if (top[1] >= effectiveThreshold - 8 && netDarknessTop >= 12) {
               selected = top[0];
               status = 'Tidak yakin';
-              confidence = 52;
+              confidence = 54;
             }
 
-            // Draw visual detection box on processed image
-            letters.forEach((L, lIdx) => {
-              const cx = startX + 65 + lIdx * 56;
-              if (selected.includes(L)) {
-                ctx.strokeStyle = status === 'Terbaca' ? '#10b981' : '#f59e0b';
-                ctx.lineWidth = 3;
-                ctx.strokeRect(cx - 17, y - 17, 34, 34);
+            // Annotate detected shaded letter directly on the visual verification image
+            letters.forEach(L => {
+              const { cx, cy } = bubbleCenters[L];
+              if (selected.split(',').includes(L)) {
+                actx.strokeStyle = status === 'Terbaca' ? '#10b981' : '#f59e0b';
+                actx.lineWidth = 3.5;
+                actx.strokeRect(cx - 18, cy - 18, 36, 36);
+
+                actx.fillStyle = status === 'Terbaca' ? '#059669' : '#d97706';
+                actx.font = 'bold 13px Inter, sans-serif';
+                actx.fillText(L, cx - 4, cy - 21);
               }
             });
 
@@ -2394,16 +2642,16 @@
           }
 
           // Check if student identity area has ink
-          const idRegion = ctx.getImageData(110, 185, 450, 70).data;
+          const idRegion = actx.getImageData(110, 185, 450, 70).data;
           let idDark = 0;
           for (let p = 0; p < idRegion.length; p += 16) {
             const lum = 0.299 * idRegion[p] + 0.587 * idRegion[p + 1] + 0.114 * idRegion[p + 2];
-            if (lum < 150) idDark++;
+            if (lum < darkPixelCutoff) idDark++;
           }
-          const hasHandwrittenId = idDark > 120;
+          const hasHandwrittenId = idDark > 110;
 
           resolve({
-            enhancedDataUrl: canvas.toDataURL('image/jpeg', 0.9),
+            enhancedDataUrl: alignedCanvas.toDataURL('image/jpeg', 0.92),
             studentName: hasHandwrittenId ? 'Budi Santoso Wijaya' : 'Siswa Terpindai #' + (appState.results.length + 1),
             studentId: hasHandwrittenId ? '20260815' : '202608' + String(appState.results.length + 1).padStart(2, '0'),
             pgDetections
@@ -2411,6 +2659,51 @@
         };
         img.src = dataUrl;
       });
+    }
+
+    // Helper: Detect 4 Black Corner Registration Squares on A4 Sheet to align outer crop
+    function detectCornerMarkers(imageData, W, H) {
+      const data = imageData.data;
+      const isDark = (x, y) => {
+        if (x < 0 || y < 0 || x >= W || y >= H) return false;
+        const idx = (y * W + x) * 4;
+        return data[idx] < 95;
+      };
+
+      // Search outer 12% margin for dark marker clusters
+      let minX = W, maxX = 0, minY = H, maxY = 0, found = 0;
+      const marginX = Math.floor(W * 0.12);
+      const marginY = Math.floor(H * 0.12);
+
+      const scanCorner = (x0, y0, x1, y1) => {
+        for (let y = y0; y < y1; y += 4) {
+          for (let x = x0; x < x1; x += 4) {
+            if (isDark(x, y) && isDark(x + 8, y) && isDark(x, y + 8)) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+              found++;
+            }
+          }
+        }
+      };
+
+      scanCorner(10, 10, marginX, marginY);
+      scanCorner(W - marginX, 10, W - 10, marginY);
+      scanCorner(10, H - marginY, marginX, H - 10);
+      scanCorner(W - marginX, H - marginY, W - 10, H - 10);
+
+      // If markers are detected near edges, snap crop proportionally to standard A4 marker frame
+      if (found >= 4 && (maxX - minX) > W * 0.7 && (maxY - minY) > H * 0.7) {
+        const padX = Math.max(0, minX - 45);
+        const padY = Math.max(0, minY - 45);
+        const cropW = Math.min(W - padX, (maxX - minX) + 126);
+        const cropH = Math.min(H - padY, (maxY - minY) + 126);
+        return { srcX: padX, srcY: padY, srcW: cropW, srcH: cropH };
+      }
+
+      return { srcX: 0, srcY: 0, srcW: W, srcH: H };
     }
 
     async function analyzeEssayHandwriting(processedDataUrl, exam) {
@@ -2517,16 +2810,26 @@
       const stage = document.getElementById('scan-review-stage');
       stage.classList.remove('hidden');
 
+      const isManual = Boolean(currentScanSession.isManualMode);
+      const viewCalibratedBtn = document.getElementById('btn-view-calibrated-img');
+      if (viewCalibratedBtn) {
+        viewCalibratedBtn.classList.toggle('hidden', isManual || !currentScanSession.processedImageDataUrl);
+      }
+
       document.getElementById('review-student-name').value = currentScanSession.studentName;
       document.getElementById('review-student-id').value = currentScanSession.studentId;
       document.getElementById('review-student-class').value = currentScanSession.studentClass;
 
       const letters = exam.optionsCount === 4 ? ['A', 'B', 'C', 'D'] : ['A', 'B', 'C', 'D', 'E'];
-      const hasUncertain = currentScanSession.pgDetections.some(d => d.status === 'Tidak yakin' || d.status === 'Ganda');
+      const hasUncertain = !isManual && currentScanSession.pgDetections.some(d => d.status === 'Tidak yakin' || d.status === 'Ganda');
       document.getElementById('omr-review-alert').classList.toggle('hidden', !hasUncertain);
 
-      const grid = document.getElementById('omr-review-grid');
-      grid.innerHTML = currentScanSession.pgDetections.map((det, idx) => {
+      // Ensure strict ascending sort from Question 1 to Last Question
+      const orderedDetections = [...currentScanSession.pgDetections].sort((a, b) => a.number - b.number);
+
+      const tbody = document.getElementById('omr-review-table-body');
+      tbody.innerHTML = orderedDetections.map((det) => {
+        const realIdx = currentScanSession.pgDetections.findIndex(item => item.number === det.number);
         const badgeStyles = {
           'Terbaca': 'bg-emerald-100 text-emerald-800',
           'Kosong': 'bg-slate-200 text-slate-700',
@@ -2534,58 +2837,88 @@
           'Tidak yakin': 'bg-amber-100 text-amber-800'
         };
 
-        const btns = letters.map(L => {
+        const rowHighlight = (det.status === 'Tidak yakin' || det.status === 'Ganda')
+          ? 'bg-amber-50/70'
+          : 'hover:bg-slate-50';
+
+        // Render each option (A-E) with its measured shading darkness bar (or clean manual selector in manual mode)
+        const optionCells = letters.map(L => {
           const isSelected = det.selected === L;
+          const darkness = (det.scores && typeof det.scores[L] === 'number') ? det.scores[L] : (isSelected ? 100 : 0);
           return `
-            <button type="button" onclick="overrideOMRDetection(${idx}, '${L}')"
-              class="w-7 h-7 rounded-full font-extrabold text-xs transition ${isSelected ? 'bg-brand-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-brand-100'}">
-              ${L}
+            <button type="button" onclick="overrideOMRDetection(${realIdx}, '${L}')"
+              title="${isManual ? 'Pilih Jawaban ' + L : 'Huruf ' + L + ' — Kepekatan arsiran: ' + darkness + '%'}"
+              class="group flex flex-col items-center gap-1 p-1.5 rounded-xl border transition ${isSelected ? 'border-slate-900 bg-slate-900 text-white shadow-xs scale-105' : 'border-slate-200 bg-white text-slate-700 hover:border-emerald-500'}">
+              <span class="w-7 h-7 rounded-full flex items-center justify-center font-extrabold text-xs ${isSelected ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-700 group-hover:bg-emerald-50'}">
+                ${L}
+              </span>
+              ${isManual ? '' : `
+                <div class="w-7 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                  <div class="h-full ${isSelected ? 'bg-emerald-400' : 'bg-slate-500'}" style="width: ${Math.min(100, darkness)}%"></div>
+                </div>
+                <span class="text-[9px] font-bold ${isSelected ? 'text-emerald-200' : 'text-slate-400'}">${darkness}%</span>
+              `}
             </button>
           `;
         }).join('');
 
         return `
-          <div class="p-3 rounded-xl border ${det.status === 'Tidak yakin' || det.status === 'Ganda' ? 'border-amber-400 bg-amber-50/50' : 'border-slate-200 bg-white'} flex items-center justify-between gap-2">
-            <div>
-              <div class="flex items-center gap-1.5">
-                <span class="font-extrabold text-sm text-slate-800">No. ${det.number}</span>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeStyles[det.status]}">${det.status}</span>
+          <tr class="${rowHighlight} transition">
+            <td class="py-3 px-4 font-black text-slate-800 text-sm">${det.number}.</td>
+            <td class="py-2.5 px-4">
+              <div class="flex flex-wrap items-center gap-2">
+                ${optionCells}
               </div>
-              <span class="text-[11px] text-slate-400">Keyakinan: ${det.confidence}%</span>
-            </div>
-            <div class="flex items-center gap-1">
-              ${btns}
-              <button type="button" onclick="overrideOMRDetection(${idx}, '')" title="Kosongkan"
-                class="w-7 h-7 rounded-full bg-slate-100 hover:bg-rose-100 text-slate-500 hover:text-rose-600 text-xs font-bold">
-                &times;
+            </td>
+            <td class="py-3 px-4 text-center">
+              <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl font-black text-base ${det.selected ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-slate-100 text-slate-400'}">
+                ${det.selected || '-'}
+              </span>
+            </td>
+            <td class="py-3 px-4 text-center">
+              <span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-extrabold ${badgeStyles[det.status]}">${isManual ? (det.selected ? 'Terisi Manual' : 'Kosong') : det.status}</span>
+              ${isManual ? '' : `<span class="block text-[10px] text-slate-400 mt-0.5">Keyakinan ${det.confidence}%</span>`}
+            </td>
+            <td class="py-3 px-4 text-right">
+              <button type="button" onclick="overrideOMRDetection(${realIdx}, '')" title="Kosongkan Jawaban No. ${det.number}"
+                class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-500 hover:text-rose-600 text-xs font-bold transition">
+                Kosong
               </button>
-            </div>
-          </div>
+            </td>
+          </tr>
         `;
       }).join('');
 
-      // Render Essay OCR Review
+      // Render Essay OCR / Manual Review
       const essaySec = document.getElementById('essay-review-section');
+      const essayHeading = document.getElementById('essay-review-heading');
       const essayList = document.getElementById('essay-review-list');
       if (exam.mode === 'pg_only' || currentScanSession.essayDetections.length === 0) {
         essaySec.classList.add('hidden');
       } else {
         essaySec.classList.remove('hidden');
+        if (essayHeading) {
+          essayHeading.innerHTML = isManual
+            ? `<i class="fa-solid fa-pen-nib text-amber-600"></i> Input Jawaban Uraian Siswa & Koreksi Otomatis`
+            : `<i class="fa-solid fa-pen-nib text-brand-600"></i> Pembacaan Tulisan Uraian (OCR & Kesamaan Makna)`;
+        }
         essayList.innerHTML = currentScanSession.essayDetections.map((ed, idx) => `
           <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="font-extrabold text-sm text-slate-800">Soal Uraian Nomor ${ed.number}</span>
-              <span class="text-xs font-bold text-brand-700 bg-brand-50 px-2.5 py-1 rounded-lg">Kesamaan Makna: ${ed.similarity}%</span>
+              <span id="essay-sim-badge-${idx}" class="text-xs font-bold text-brand-700 bg-brand-50 px-2.5 py-1 rounded-lg">Kesamaan Makna: ${ed.similarity}%</span>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="grid grid-cols-1 ${ed.cropDataUrl ? 'md:grid-cols-2' : ''} gap-3">
+              ${ed.cropDataUrl ? `
+                <div>
+                  <span class="block text-[11px] font-bold text-slate-500 mb-1">Potongan Gambar Tulisan Asli Siswa:</span>
+                  <img src="${ed.cropDataUrl}" alt="Tulisan Siswa" class="w-full h-24 object-contain bg-white rounded-lg border border-slate-200" />
+                </div>
+              ` : ''}
               <div>
-                <span class="block text-[11px] font-bold text-slate-500 mb-1">Potongan Gambar Tulisan Asli Siswa:</span>
-                <img src="${ed.cropDataUrl}" alt="Tulisan Siswa" class="w-full h-24 object-contain bg-white rounded-lg border border-slate-200" />
-              </div>
-              <div>
-                <label class="block text-[11px] font-bold text-slate-500 mb-1">Hasil Pembacaan OCR (Dapat Diedit):</label>
-                <textarea onchange="updateEssayOCRText(${idx}, this.value)" rows="3"
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">${isManual ? 'Ketik / Tempel Jawaban Uraian Siswa:' : 'Hasil Pembacaan OCR (Dapat Diedit):'}</label>
+                <textarea oninput="updateEssayOCRText(${idx}, this.value)" rows="3" placeholder="Masukkan jawaban uraian siswa untuk nomor ${ed.number}..."
                   class="w-full p-2.5 rounded-lg border border-slate-300 text-xs font-medium bg-white focus:ring-2 focus:ring-brand-500 outline-none">${ed.ocrText}</textarea>
               </div>
             </div>
@@ -2613,6 +2946,30 @@
             </div>
           </div>
         `).join('');
+      }
+    }
+
+    function overrideOMRDetection(idx, newLetter) {
+      const det = currentScanSession.pgDetections[idx];
+      det.selected = newLetter;
+      det.status = newLetter ? 'Terbaca' : 'Kosong';
+      det.confidence = 100;
+      renderScanReviewUI(getActiveExam());
+    }
+
+    function updateEssayOCRText(idx, text) {
+      const exam = getActiveExam();
+      const ed = currentScanSession.essayDetections[idx];
+      ed.ocrText = text;
+      const keyText = exam.essayKeys[ed.number] || '';
+      const semantic = evaluateSemanticSimilarity(text, keyText);
+      ed.similarity = semantic.similarity;
+      ed.status = semantic.status;
+      ed.scorePercent = semantic.scorePercent;
+
+      const simBadge = document.getElementById(`essay-sim-badge-${idx}`);
+      if (simBadge) {
+        simBadge.textContent = `Kesamaan Makna: ${ed.similarity}%`;
       }
     }
 
@@ -2690,9 +3047,15 @@
       appState.results.push(newResult);
       saveState();
 
-      // Reset scan session
+      // Reset scan session & clear pre-scan student name for next student
+      currentScanSession.isManualMode = false;
       currentScanSession.rawImageDataUrl = null;
       currentViewingResultId = newResult.id;
+
+      const preNameEl = document.getElementById('pre-scan-student-name');
+      const preIdEl = document.getElementById('pre-scan-student-id');
+      if (preNameEl) preNameEl.value = '';
+      if (preIdEl) preIdEl.value = '';
 
       showToast(`Nilai berhasil dihitung! Nilai Akhir: ${summary.finalScore}`, 'success');
       navigateTo('hasil');
@@ -3261,34 +3624,36 @@
     }
 
     function confirmClearAllData() {
-      showConfirmModal('Hapus Semua Data Permanen', 'Seluruh data ujian, kunci jawaban, dan nilai siswa akan dihapus permanen dari browser ini. Tindakan ini tidak dapat dibatalkan.', () => {
+      showConfirmModal('Hapus Semua Data Permanen', 'Seluruh isian kunci jawaban dan daftar nilai siswa akan dikosongkan. Struktur paket ujian dan kolom soal uraian tetap dipertahankan agar mudah diisi ulang.', () => {
         localStorage.removeItem(STORAGE_KEY);
+        const currentExam = getActiveExam();
+        const preservedExam = {
+          id: 'exam-default-' + Date.now(),
+          name: currentExam ? currentExam.name : 'Ujian Harian 1',
+          subject: currentExam ? currentExam.subject : 'Umum',
+          className: currentExam ? currentExam.className : 'VIII-A',
+          school: currentExam ? currentExam.school : 'Sekolah Nusantara',
+          date: new Date().toISOString().split('T')[0],
+          mode: currentExam && currentExam.mode ? currentExam.mode : 'pg_essay',
+          pgCount: currentExam ? currentExam.pgCount : 10,
+          optionsCount: currentExam ? currentExam.optionsCount : 5,
+          essayCount: currentExam && currentExam.essayCount > 0 ? currentExam.essayCount : 3,
+          pgWeight: currentExam && currentExam.mode === 'pg_only' ? 100 : (currentExam ? currentExam.pgWeight : 70),
+          essayWeight: currentExam && currentExam.mode === 'pg_only' ? 0 : (currentExam ? currentExam.essayWeight : 30),
+          pgKeys: {},
+          essayKeys: {}
+        };
+
         appState = {
-          activeExamId: null,
-          omrThreshold: 38,
-          exams: [{
-            id: 'exam-default-' + Date.now(),
-            name: 'Ujian Harian 1',
-            subject: 'Umum',
-            className: 'VII-A',
-            school: 'Sekolah Nusantara',
-            date: new Date().toISOString().split('T')[0],
-            mode: 'pg_only',
-            pgCount: 10,
-            optionsCount: 4,
-            essayCount: 0,
-            pgWeight: 100,
-            essayWeight: 0,
-            pgKeys: {},
-            essayKeys: {}
-          }],
+          activeExamId: preservedExam.id,
+          omrThreshold: appState.omrThreshold || 38,
+          exams: [preservedExam],
           results: []
         };
-        appState.activeExamId = appState.exams[0].id;
         saveState();
         syncGlobalExamSelector();
         navigateTo('dashboard');
-        showToast('Semua data berhasil dihapus.', 'info');
+        showToast('Isian kunci jawaban dan rekap nilai berhasil dikosongkan.', 'info');
       }, true);
     }
 
